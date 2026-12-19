@@ -17,6 +17,8 @@ const io = new Server(server, {
 });
 
 const rooms = new Map();
+const globalChat = []; // ultimi messaggi globali in memoria
+const globalUsers = new Map(); // socketId -> name
 
 function createDeck() {
   const nums = Array.from({ length: 90 }, (_, i) => i + 1);
@@ -56,7 +58,7 @@ function generateCard() {
 }
 
 function getOrCreateRoom(code) {
-  const key = code.trim().toUpperCase();
+  const key = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16) || "NATALE26";
   if (!rooms.has(key)) {
     rooms.set(key, {
       code: key,
@@ -68,6 +70,30 @@ function getOrCreateRoom(code) {
     });
   }
   return rooms.get(key);
+}
+
+function getActiveRoomsSummary() {
+  const list = [];
+  for (const [code, room] of rooms.entries()) {
+    const onlinePlayers = Array.from(room.players.values()).filter(p => Boolean(p.socketId));
+    if (onlinePlayers.length > 0) {
+      list.push({
+        code,
+        playersCount: onlinePlayers.length,
+        drawnCount: room.drawn.length
+      });
+    } else {
+      rooms.delete(code);
+    }
+  }
+  return list.sort((a, b) => b.playersCount - a.playersCount);
+}
+
+function broadcastLobby() {
+  io.emit("lobby_update", {
+    rooms: getActiveRoomsSummary(),
+    globalOnline: globalUsers.size
+  });
 }
 
 function serializeRoom(room) {
@@ -100,8 +126,37 @@ function checkPrize(card, drawnSet, prizeType) {
 }
 
 io.on("connection", (socket) => {
+  globalUsers.set(socket.id, "Ospite");
+  socket.emit("global_chat_history", globalChat);
+  broadcastLobby();
+
+  socket.on("set_global_name", (rawName) => {
+    const clean = String(rawName || "Ospite").trim().slice(0, 20) || "Ospite";
+    globalUsers.set(socket.id, clean);
+  });
+
+  socket.on("global_chat_send", ({ name, text }) => {
+    const cleanName = String(name || globalUsers.get(socket.id) || "Ospite").trim().slice(0, 20) || "Ospite";
+    const cleanText = String(text || "").trim().slice(0, 240);
+    if (!cleanText) return;
+    globalUsers.set(socket.id, cleanName);
+
+    const msg = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: cleanName,
+      text: cleanText,
+      time: new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })
+    };
+    globalChat.push(msg);
+    if (globalChat.length > 60) globalChat.shift();
+    io.emit("global_chat_message", msg);
+  });
+
   socket.on("join_room", ({ code, playerId, name, cardsCount = 2 }) => {
     const room = getOrCreateRoom(code);
+    const cleanName = String(name || globalUsers.get(socket.id) || "Giocatore").trim().slice(0, 20) || "Giocatore";
+    globalUsers.set(socket.id, cleanName);
+
     if (!room.hostId) room.hostId = playerId;
 
     const safeCount = Math.max(1, Math.min(6, Number(cardsCount) || 2));
@@ -110,11 +165,11 @@ io.on("connection", (socket) => {
 
     if (!player) {
       const cards = Array.from({ length: safeCount }, generateCard);
-      player = { playerId, name: (name || "Giocatore").slice(0, 20), cards, socketId: socket.id };
+      player = { playerId, name: cleanName, cards, socketId: socket.id };
       room.players.set(playerId, player);
     } else {
       player.socketId = socket.id;
-      if (name) player.name = name.slice(0, 20);
+      player.name = cleanName;
     }
 
     socket.join(room.code);
@@ -134,6 +189,25 @@ io.on("connection", (socket) => {
     });
 
     io.to(room.code).emit("room_state", serializeRoom(room));
+    broadcastLobby();
+  });
+
+  socket.on("leave_room", () => {
+    const { code, playerId } = socket.data || {};
+    const room = rooms.get(code);
+    if (!room) return;
+    const player = room.players.get(playerId);
+    if (player) {
+      player.socketId = null;
+      if (room.hostId === playerId) {
+        const nextOnline = Array.from(room.players.values()).find(p => p.socketId);
+        room.hostId = nextOnline ? nextOnline.playerId : null;
+      }
+    }
+    socket.leave(room.code);
+    socket.data = {};
+    io.to(room.code).emit("room_state", serializeRoom(room));
+    broadcastLobby();
   });
 
   socket.on("draw_number", () => {
@@ -145,6 +219,7 @@ io.on("connection", (socket) => {
     const number = room.deck.pop();
     room.drawn.push(number);
     io.to(room.code).emit("number_drawn", { number, room: serializeRoom(room) });
+    broadcastLobby();
   });
 
   socket.on("claim_prize", ({ prizeType }) => {
@@ -184,17 +259,25 @@ io.on("connection", (socket) => {
       if (p.socketId) io.to(p.socketId).emit("cards_updated", p.cards);
     }
     io.to(room.code).emit("room_state", serializeRoom(room));
+    broadcastLobby();
   });
 
   socket.on("disconnect", () => {
+    globalUsers.delete(socket.id);
     const { code, playerId } = socket.data || {};
     const room = rooms.get(code);
-    if (!room) return;
-    const player = room.players.get(playerId);
-    if (player && player.socketId === socket.id) {
-      player.socketId = null;
-      io.to(room.code).emit("room_state", serializeRoom(room));
+    if (room) {
+      const player = room.players.get(playerId);
+      if (player && player.socketId === socket.id) {
+        player.socketId = null;
+        if (room.hostId === playerId) {
+          const nextOnline = Array.from(room.players.values()).find(p => p.socketId);
+          room.hostId = nextOnline ? nextOnline.playerId : null;
+        }
+        io.to(room.code).emit("room_state", serializeRoom(room));
+      }
     }
+    broadcastLobby();
   });
 });
 

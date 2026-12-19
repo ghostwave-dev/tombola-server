@@ -18,6 +18,7 @@
     }
     .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 800; }
     .pill-room { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #264837; color: var(--gold); }
+    .pill-creator { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: rgba(255,209,102,0.16); border: 1px solid rgba(255,209,102,0.45); color: var(--gold); }
     .topbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .join-toast {
       font-size: 13px; font-weight: 700; color: #102018; background: var(--gold);
@@ -33,7 +34,6 @@
     }
     .dot { width: 9px; height: 9px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80; }
 
-    /* Layout Home & Stanza con Chat Globale sempre visibile a lato */
     .split-layout { display: grid; grid-template-columns: 1.35fr 0.85fr; gap: 14px; align-items: start; }
     @media (max-width: 900px) { .split-layout { grid-template-columns: 1fr; } }
 
@@ -102,6 +102,7 @@
       <div class="brand">
         <span>🎄 Tombola Live</span>
         <span id="roomPill" class="pill-room">Home</span>
+        <span id="creatorPill" class="pill-creator hidden"></span>
         <span id="meBadge" style="font-size:13px;opacity:.85">Ospite</span>
       </div>
       <div class="topbar-right">
@@ -116,7 +117,6 @@
     </header>
 
     <div class="split-layout">
-      <!-- COLONNA SINISTRA: HOME oppure STANZA -->
       <div>
         <main id="homeView" style="display:grid;gap:14px">
           <div class="hero">
@@ -185,7 +185,6 @@
         </main>
       </div>
 
-      <!-- COLONNA DESTRA: CHAT DI STANZA (quando sei dentro) + CHAT GLOBALE (sempre) -->
       <aside class="sidebar-stack">
         <section id="roomChatPanel" class="card-box chat-box hidden" style="height:310px;border-color:var(--gold)">
           <div>
@@ -202,7 +201,7 @@
         <section class="card-box chat-box">
           <div>
             <strong>💬 Chat Globale</strong>
-            <div style="font-size:12px;opacity:.75">Visibile a tutti, anche a chi sta giocando</div>
+            <div style="font-size:12px;opacity:.75">Salvata sul server · visibile a tutti</div>
           </div>
           <div id="globalChatMessages" class="chat-messages"></div>
           <form id="globalChatForm" class="row">
@@ -260,9 +259,12 @@
     let markedSet = new Set();
     let latestPlayers = [];
     let currentHostId = null;
+    let currentCreatorId = null;
+    let currentCreatorName = null;
     let currentRoomCode = null;
     let inRoom = false;
     let toastTimer = null;
+    const seenGlobalIds = new Set();
 
     const boardEl = document.getElementById("board");
     for (let i = 1; i <= 90; i++) {
@@ -299,6 +301,7 @@
       document.getElementById("usersBtn").classList.toggle("hidden", !roomActive);
       document.getElementById("homeBtn").classList.toggle("hidden", !roomActive);
       document.getElementById("copyCodeBtn").classList.toggle("hidden", !roomActive);
+      document.getElementById("creatorPill").classList.toggle("hidden", !roomActive);
       if (!roomActive) {
         currentRoomCode = null;
         document.getElementById("roomPill").textContent = "Home";
@@ -313,7 +316,11 @@
       toastTimer = setTimeout(() => el.classList.remove("show"), 4500);
     }
 
-    function appendChatMsg(containerId, msg) {
+    function appendChatMsg(containerId, msg, isGlobal = false) {
+      if (isGlobal && msg?.id) {
+        if (seenGlobalIds.has(msg.id)) return;
+        seenGlobalIds.add(msg.id);
+      }
       const box = document.getElementById(containerId);
       const div = document.createElement("div");
       div.className = "msg";
@@ -325,7 +332,7 @@
     function renderRoomChatHistory(messages) {
       const box = document.getElementById("roomChatMessages");
       box.innerHTML = "";
-      (messages || []).forEach(msg => appendChatMsg("roomChatMessages", msg));
+      (messages || []).forEach(msg => appendChatMsg("roomChatMessages", msg, false));
     }
 
     function renderLobbyRooms(rooms) {
@@ -338,7 +345,7 @@
         <div class="room-item">
           <div>
             <strong>${escapeHtml(r.code)}</strong>
-            <div style="font-size:12px;opacity:.75">👥 ${r.playersCount} dentro · Estratti: ${r.drawnCount}/90</div>
+            <div style="font-size:12px;opacity:.75">✨ Creata da ${escapeHtml(r.creatorName || "Giocatore")} · 👥 ${r.playersCount} dentro · Estratti: ${r.drawnCount}/90</div>
           </div>
           <button type="button" class="secondary enter-room-btn" data-code="${escapeHtml(r.code)}">Entra</button>
         </div>
@@ -359,15 +366,20 @@
         list.innerHTML = `<div style="opacity:.75">Nessun giocatore online ora.</div>`;
         return;
       }
-      list.innerHTML = onlineOnly.map(p => `
-        <div class="player-row">
-          <div>
-            <strong>${escapeHtml(p.name)}</strong>${p.playerId === currentHostId ? " · 👑 Banco" : ""}
-            <div style="font-size:12px;opacity:.75">${p.cardsCount} cartell${p.cardsCount === 1 ? "a" : "e"}</div>
+      list.innerHTML = onlineOnly.map(p => {
+        const tags = [];
+        if (p.playerId === currentCreatorId) tags.push("✨ Creatore");
+        if (p.playerId === currentHostId) tags.push("👑 Banco");
+        return `
+          <div class="player-row">
+            <div>
+              <strong>${escapeHtml(p.name)}</strong>${tags.length ? ` · ${tags.join(" · ")}` : ""}
+              <div style="font-size:12px;opacity:.75">${p.cardsCount} cartell${p.cardsCount === 1 ? "a" : "e"}</div>
+            </div>
+            <span class="badge-on">● online</span>
           </div>
-          <span class="badge-on">● online</span>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     function renderCards() {
@@ -401,7 +413,10 @@
 
     function applyRoomState(room) {
       currentHostId = room.hostId || null;
+      currentCreatorId = room.creatorId || null;
+      currentCreatorName = room.creatorName || "Giocatore";
       currentRoomCode = room.code;
+
       const drawnSet = new Set(room.drawn);
       for (let i = 1; i <= 90; i++) {
         document.getElementById("b-" + i).classList.toggle("drawn", drawnSet.has(i));
@@ -411,6 +426,9 @@
       document.getElementById("smorfiaText").textContent = last ? `${last} — ${SMORFIA[last] || ""}` : "In attesa dell'estrazione...";
       document.getElementById("remainingInfo").textContent = `Estratti: ${room.drawn.length}/90 · Rimasti: ${room.remaining}`;
       document.getElementById("roomPill").textContent = `Stanza: ${room.code}`;
+      document.getElementById("creatorPill").textContent = currentCreatorId === playerId
+        ? "✨ Tu hai creato la stanza"
+        : `✨ Creata da ${currentCreatorName}`;
       document.getElementById("roomChatCode").textContent = room.code;
 
       latestPlayers = room.players || [];
@@ -470,11 +488,12 @@
 
     socket.on("lobby_update", ({ rooms }) => renderLobbyRooms(rooms));
     socket.on("global_chat_history", (history) => {
+      seenGlobalIds.clear();
       document.getElementById("globalChatMessages").innerHTML = "";
-      (history || []).forEach(msg => appendChatMsg("globalChatMessages", msg));
+      (history || []).forEach(msg => appendChatMsg("globalChatMessages", msg, true));
     });
-    socket.on("global_chat_message", (msg) => appendChatMsg("globalChatMessages", msg));
-    socket.on("room_chat_message", (msg) => appendChatMsg("roomChatMessages", msg));
+    socket.on("global_chat_message", (msg) => appendChatMsg("globalChatMessages", msg, true));
+    socket.on("room_chat_message", (msg) => appendChatMsg("roomChatMessages", msg, false));
 
     socket.on("init_player", ({ isHost, cards, room }) => {
       myCards = cards;

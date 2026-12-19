@@ -1,5 +1,6 @@
 const express = require("express");
 const http = require("http");
+const fs = require("fs");
 const path = require("path");
 const cors = require("cors");
 const { Server } = require("socket.io");
@@ -16,8 +17,31 @@ const io = new Server(server, {
   cors: { origin: "*", methods: ["GET", "POST"] }
 });
 
+const DATA_DIR = path.join(__dirname, "data");
+const GLOBAL_CHAT_FILE = path.join(DATA_DIR, "global-chat.json");
+
+function loadGlobalChat() {
+  try {
+    if (!fs.existsSync(GLOBAL_CHAT_FILE)) return [];
+    const raw = fs.readFileSync(GLOBAL_CHAT_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(-80) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveGlobalChat(messages) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(GLOBAL_CHAT_FILE, JSON.stringify(messages.slice(-80), null, 2), "utf8");
+  } catch (err) {
+    console.error("Errore salvataggio chat globale:", err.message);
+  }
+}
+
 const rooms = new Map();
-const globalChat = [];
+const globalChat = loadGlobalChat();
 const globalUsers = new Map();
 
 function createDeck() {
@@ -57,11 +81,21 @@ function generateCard() {
   return { id: Math.random().toString(36).slice(2, 8), grid };
 }
 
-function getOrCreateRoom(code) {
-  const key = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16) || "NATALE26";
+function normalizeRoomCode(code) {
+  return String(code || "NATALE26")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, "")
+    .slice(0, 16) || "NATALE26";
+}
+
+function getOrCreateRoom(code, creatorId = null, creatorName = null) {
+  const key = normalizeRoomCode(code);
   if (!rooms.has(key)) {
     rooms.set(key, {
       code: key,
+      creatorId,
+      creatorName: creatorName ? String(creatorName).slice(0, 20) : "Giocatore",
       hostId: null,
       deck: createDeck(),
       drawn: [],
@@ -80,6 +114,8 @@ function getActiveRoomsSummary() {
     if (onlinePlayers.length > 0) {
       list.push({
         code,
+        creatorId: room.creatorId,
+        creatorName: room.creatorName || "Giocatore",
         playersCount: onlinePlayers.length,
         drawnCount: room.drawn.length
       });
@@ -100,6 +136,8 @@ function broadcastLobby() {
 function serializeRoom(room) {
   return {
     code: room.code,
+    creatorId: room.creatorId,
+    creatorName: room.creatorName || "Giocatore",
     hostId: room.hostId,
     drawn: room.drawn,
     remaining: room.deck.length,
@@ -151,6 +189,7 @@ io.on("connection", (socket) => {
     };
     globalChat.push(msg);
     if (globalChat.length > 80) globalChat.shift();
+    saveGlobalChat(globalChat);
     io.emit("global_chat_message", msg);
   });
 
@@ -175,10 +214,14 @@ io.on("connection", (socket) => {
   });
 
   socket.on("join_room", ({ code, playerId, name, cardsCount = 2 }) => {
-    const room = getOrCreateRoom(code);
     const cleanName = String(name || globalUsers.get(socket.id) || "Giocatore").trim().slice(0, 20) || "Giocatore";
     globalUsers.set(socket.id, cleanName);
 
+    const room = getOrCreateRoom(code, playerId, cleanName);
+    if (!room.creatorId) {
+      room.creatorId = playerId;
+      room.creatorName = cleanName;
+    }
     if (!room.hostId) room.hostId = playerId;
 
     const safeCount = Math.max(1, Math.min(6, Number(cardsCount) || 2));
@@ -192,6 +235,7 @@ io.on("connection", (socket) => {
     } else {
       player.socketId = socket.id;
       player.name = cleanName;
+      if (room.creatorId === playerId) room.creatorName = cleanName;
     }
 
     socket.join(room.code);
@@ -200,6 +244,7 @@ io.on("connection", (socket) => {
     socket.emit("init_player", {
       playerId,
       isHost: room.hostId === playerId,
+      isCreator: room.creatorId === playerId,
       cards: player.cards,
       room: serializeRoom(room)
     });

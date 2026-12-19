@@ -8,7 +8,7 @@
     :root { --bg:#0f2018; --panel:#173124; --border:#2b5741; --accent:#d63b2f; --gold:#ffd166; --text:#f5f5f0; }
     * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: radial-gradient(circle at top, #1b3b2b, var(--bg) 60%); color: var(--text); margin: 0; padding: 14px; min-height: 100vh; }
-    .wrap { max-width: 1140px; margin: 0 auto; display: grid; gap: 14px; }
+    .wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 14px; }
 
     .topbar {
       position: sticky; top: 10px; z-index: 20;
@@ -33,9 +33,9 @@
     }
     .dot { width: 9px; height: 9px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80; }
 
-    /* Home + Chat Globale a lato */
-    .home-grid { display: grid; grid-template-columns: 1.35fr 0.85fr; gap: 14px; align-items: start; }
-    @media (max-width: 860px) { .home-grid { grid-template-columns: 1fr; } }
+    /* Layout Home & Stanza con Chat Globale sempre visibile a lato */
+    .split-layout { display: grid; grid-template-columns: 1.35fr 0.85fr; gap: 14px; align-items: start; }
+    @media (max-width: 900px) { .split-layout { grid-template-columns: 1fr; } }
 
     .hero {
       background: linear-gradient(135deg, rgba(214,59,47,0.22), rgba(23,49,36,0.95));
@@ -50,13 +50,16 @@
       background: #10241a; border: 1px solid #28513c; border-radius: 12px; padding: 10px 12px;
     }
 
-    .chat-box { display: grid; grid-template-rows: auto 1fr auto; height: 470px; }
+    .chat-box { display: grid; grid-template-rows: auto 1fr auto; height: 420px; }
     .chat-messages {
       overflow-y: auto; display: grid; gap: 8px; padding: 10px;
       background: #0d1d15; border-radius: 10px; border: 1px solid #244736; margin: 10px 0;
     }
     .msg { background: #163023; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
     .msg-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--gold); margin-bottom: 2px; }
+
+    .sidebar-stack { display: grid; gap: 14px; position: sticky; top: 76px; }
+    @media (max-width: 900px) { .sidebar-stack { position: static; } }
 
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 50;
@@ -71,7 +74,6 @@
       display: flex; justify-content: space-between; align-items: center;
       background: #10241a; padding: 10px 12px; border-radius: 10px;
     }
-    .badge-off { opacity: 0.55; font-size: 12px; }
     .badge-on { color: #4ade80; font-size: 12px; font-weight: 700; }
 
     .card-box { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
@@ -104,6 +106,7 @@
       </div>
       <div class="topbar-right">
         <span id="joinToast" class="join-toast" aria-live="polite"></span>
+        <button id="copyCodeBtn" class="secondary hidden" type="button">Copia codice</button>
         <button id="homeBtn" class="secondary hidden" type="button">Home</button>
         <button id="usersBtn" class="users-btn hidden" type="button" title="Vedi chi è connesso">
           <span class="dot"></span>
@@ -112,86 +115,103 @@
       </div>
     </header>
 
-    <!-- HOME + CHAT GLOBALE -->
-    <main id="homeView" class="home-grid">
-      <section style="display:grid;gap:14px">
-        <div class="hero">
-          <h1>🎅 Benvenuti alla Tombola di Natale!</h1>
-          <p>
-            Inserisci il tuo nome per farti riconoscere nella chat globale, poi <strong>crea una stanza</strong>
-            oppure entra in una di quelle già attive qui sotto. Per la live TikTok, fissate in chat il codice stanza!
-          </p>
-          <div class="row">
-            <input id="playerName" placeholder="Il tuo nome (visibile a tutti)" style="flex:1;min-width:200px" />
-            <input id="roomCode" value="NATALE26" placeholder="Codice stanza" style="width:135px" />
-            <select id="cardsCount">
-              <option value="1">1 cartella</option>
-              <option value="2" selected>2 cartelle</option>
-              <option value="4">4 cartelle</option>
-            </select>
-            <button id="joinBtn" type="button">Entra / Crea stanza</button>
+    <div class="split-layout">
+      <!-- COLONNA SINISTRA: HOME oppure STANZA -->
+      <div>
+        <main id="homeView" style="display:grid;gap:14px">
+          <div class="hero">
+            <h1>🎅 Benvenuti alla Tombola di Natale!</h1>
+            <p>
+              Inserisci il tuo nome per farti riconoscere, poi <strong>crea una stanza</strong>
+              oppure entra in una di quelle già attive qui sotto. La chat globale resta visibile a tutti,
+              mentre dentro ogni stanza c'è la chat privata del tavolo.
+            </p>
+            <div class="row">
+              <input id="playerName" placeholder="Il tuo nome (visibile a tutti)" style="flex:1;min-width:200px" />
+              <input id="roomCode" value="NATALE26" placeholder="Codice stanza" style="width:135px" />
+              <select id="cardsCount">
+                <option value="1">1 cartella</option>
+                <option value="2" selected>2 cartelle</option>
+                <option value="4">4 cartelle</option>
+              </select>
+              <button id="joinBtn" type="button">Entra / Crea stanza</button>
+            </div>
           </div>
-        </div>
 
-        <div class="card-box">
-          <strong>Stanze attive ora</strong>
-          <div id="roomsList" class="rooms-list">
-            <div style="opacity:.75;font-size:14px">Nessuna stanza attiva al momento. Creane una tu!</div>
+          <div class="card-box">
+            <strong>Stanze attive ora</strong>
+            <div id="roomsList" class="rooms-list">
+              <div style="opacity:.75;font-size:14px">Nessuna stanza attiva al momento. Creane una tu!</div>
+            </div>
           </div>
-        </div>
-      </section>
+        </main>
 
-      <aside class="card-box chat-box">
-        <div>
-          <strong>💬 Chat Globale</strong>
-          <div style="font-size:12px;opacity:.75">Visibile a chiunque sia sul sito</div>
-        </div>
-        <div id="chatMessages" class="chat-messages"></div>
-        <form id="chatForm" class="row">
-          <input id="chatInput" placeholder="Scrivi un messaggio..." style="flex:1;min-width:140px" maxlength="240" />
-          <button type="submit">Invia</button>
-        </form>
+        <main id="gameView" class="hidden" style="display:grid;gap:14px">
+          <section class="card-box row" style="justify-content:space-between">
+            <div>
+              <div style="font-size:13px;opacity:.8">Ultimo estratto</div>
+              <div id="lastNum" class="big-num">--</div>
+              <div id="smorfiaText" class="smorfia">In attesa dell'estrazione...</div>
+              <div id="remainingInfo" style="opacity:.75;font-size:13px;margin-top:4px">Estratti: 0/90 · Rimasti: 90</div>
+            </div>
+            <div class="row">
+              <button id="drawBtn" disabled type="button">Estrai numero (Banco)</button>
+              <button id="resetBtn" class="secondary" disabled type="button">Nuova manche</button>
+              <button id="leaveBtn" class="secondary" type="button">Esci dalla stanza</button>
+            </div>
+          </section>
+
+          <section class="card-box">
+            <div class="row" style="justify-content:space-between">
+              <strong>Premi & Reclamo</strong>
+              <span id="statusMsg" style="color:var(--gold);font-weight:700"></span>
+            </div>
+            <div class="prizes" style="margin-top:8px">
+              <button class="secondary claim" data-prize="ambo" type="button">Ambo</button>
+              <button class="secondary claim" data-prize="terno" type="button">Terno</button>
+              <button class="secondary claim" data-prize="quaterna" type="button">Quaterna</button>
+              <button class="secondary claim" data-prize="cinquina" type="button">Cinquina</button>
+              <button class="claim" data-prize="tombola" type="button">TOMBOLA!</button>
+            </div>
+            <div id="winnersList" style="margin-top:10px;font-size:14px"></div>
+          </section>
+
+          <section class="card-box">
+            <strong>Tabellone (1–90)</strong>
+            <div id="board" class="board"></div>
+          </section>
+
+          <section id="cardsArea"></section>
+        </main>
+      </div>
+
+      <!-- COLONNA DESTRA: CHAT DI STANZA (quando sei dentro) + CHAT GLOBALE (sempre) -->
+      <aside class="sidebar-stack">
+        <section id="roomChatPanel" class="card-box chat-box hidden" style="height:310px;border-color:var(--gold)">
+          <div>
+            <strong>🔒 Chat di Stanza <span id="roomChatCode" style="color:var(--gold)"></span></strong>
+            <div style="font-size:12px;opacity:.75">Privata: solo chi è in questo tavolo</div>
+          </div>
+          <div id="roomChatMessages" class="chat-messages"></div>
+          <form id="roomChatForm" class="row">
+            <input id="roomChatInput" placeholder="Scrivi al tuo tavolo..." style="flex:1;min-width:140px" maxlength="240" />
+            <button type="submit">Invia</button>
+          </form>
+        </section>
+
+        <section class="card-box chat-box">
+          <div>
+            <strong>💬 Chat Globale</strong>
+            <div style="font-size:12px;opacity:.75">Visibile a tutti, anche a chi sta giocando</div>
+          </div>
+          <div id="globalChatMessages" class="chat-messages"></div>
+          <form id="globalChatForm" class="row">
+            <input id="globalChatInput" placeholder="Scrivi a tutti..." style="flex:1;min-width:140px" maxlength="240" />
+            <button type="submit">Invia</button>
+          </form>
+        </section>
       </aside>
-    </main>
-
-    <!-- VISTA GIOCO -->
-    <main id="gameView" class="hidden" style="display:grid;gap:14px">
-      <section class="card-box row" style="justify-content:space-between">
-        <div>
-          <div style="font-size:13px;opacity:.8">Ultimo estratto</div>
-          <div id="lastNum" class="big-num">--</div>
-          <div id="smorfiaText" class="smorfia">In attesa dell'estrazione...</div>
-          <div id="remainingInfo" style="opacity:.75;font-size:13px;margin-top:4px">Estratti: 0/90 · Rimasti: 90</div>
-        </div>
-        <div class="row">
-          <button id="drawBtn" disabled type="button">Estrai numero (Banco)</button>
-          <button id="resetBtn" class="secondary" disabled type="button">Nuova manche</button>
-          <button id="leaveBtn" class="secondary" type="button">Esci dalla stanza</button>
-        </div>
-      </section>
-
-      <section class="card-box">
-        <div class="row" style="justify-content:space-between">
-          <strong>Premi & Reclamo</strong>
-          <span id="statusMsg" style="color:var(--gold);font-weight:700"></span>
-        </div>
-        <div class="prizes" style="margin-top:8px">
-          <button class="secondary claim" data-prize="ambo" type="button">Ambo</button>
-          <button class="secondary claim" data-prize="terno" type="button">Terno</button>
-          <button class="secondary claim" data-prize="quaterna" type="button">Quaterna</button>
-          <button class="secondary claim" data-prize="cinquina" type="button">Cinquina</button>
-          <button class="claim" data-prize="tombola" type="button">TOMBOLA!</button>
-        </div>
-        <div id="winnersList" style="margin-top:10px;font-size:14px"></div>
-      </section>
-
-      <section class="card-box">
-        <strong>Tabellone (1–90)</strong>
-        <div id="board" class="board"></div>
-      </section>
-
-      <section id="cardsArea"></section>
-    </main>
+    </div>
   </div>
 
   <div id="usersModal" class="modal-backdrop" role="dialog" aria-modal="true">
@@ -240,6 +260,7 @@
     let markedSet = new Set();
     let latestPlayers = [];
     let currentHostId = null;
+    let currentRoomCode = null;
     let inRoom = false;
     let toastTimer = null;
 
@@ -274,9 +295,14 @@
       inRoom = roomActive;
       document.getElementById("homeView").classList.toggle("hidden", roomActive);
       document.getElementById("gameView").classList.toggle("hidden", !roomActive);
+      document.getElementById("roomChatPanel").classList.toggle("hidden", !roomActive);
       document.getElementById("usersBtn").classList.toggle("hidden", !roomActive);
       document.getElementById("homeBtn").classList.toggle("hidden", !roomActive);
-      if (!roomActive) document.getElementById("roomPill").textContent = "Home";
+      document.getElementById("copyCodeBtn").classList.toggle("hidden", !roomActive);
+      if (!roomActive) {
+        currentRoomCode = null;
+        document.getElementById("roomPill").textContent = "Home";
+      }
     }
 
     function showJoinNotification(text) {
@@ -287,13 +313,19 @@
       toastTimer = setTimeout(() => el.classList.remove("show"), 4500);
     }
 
-    function appendChatMsg(msg) {
-      const box = document.getElementById("chatMessages");
+    function appendChatMsg(containerId, msg) {
+      const box = document.getElementById(containerId);
       const div = document.createElement("div");
       div.className = "msg";
       div.innerHTML = `<div class="msg-head"><strong>${escapeHtml(msg.name)}</strong><span>${escapeHtml(msg.time || "")}</span></div><div>${escapeHtml(msg.text)}</div>`;
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
+    }
+
+    function renderRoomChatHistory(messages) {
+      const box = document.getElementById("roomChatMessages");
+      box.innerHTML = "";
+      (messages || []).forEach(msg => appendChatMsg("roomChatMessages", msg));
     }
 
     function renderLobbyRooms(rooms) {
@@ -369,6 +401,7 @@
 
     function applyRoomState(room) {
       currentHostId = room.hostId || null;
+      currentRoomCode = room.code;
       const drawnSet = new Set(room.drawn);
       for (let i = 1; i <= 90; i++) {
         document.getElementById("b-" + i).classList.toggle("drawn", drawnSet.has(i));
@@ -378,6 +411,7 @@
       document.getElementById("smorfiaText").textContent = last ? `${last} — ${SMORFIA[last] || ""}` : "In attesa dell'estrazione...";
       document.getElementById("remainingInfo").textContent = `Estratti: ${room.drawn.length}/90 · Rimasti: ${room.remaining}`;
       document.getElementById("roomPill").textContent = `Stanza: ${room.code}`;
+      document.getElementById("roomChatCode").textContent = room.code;
 
       latestPlayers = room.players || [];
       const onlineCount = latestPlayers.filter(p => p.online).length;
@@ -401,13 +435,31 @@
     document.getElementById("joinBtn").onclick = () => joinRoom();
     document.getElementById("leaveBtn").onclick = () => { socket.emit("leave_room"); showView(false); };
     document.getElementById("homeBtn").onclick = () => { socket.emit("leave_room"); showView(false); };
+    document.getElementById("copyCodeBtn").onclick = async () => {
+      if (!currentRoomCode) return;
+      try {
+        await navigator.clipboard.writeText(currentRoomCode);
+        showJoinNotification(`📋 Codice ${currentRoomCode} copiato`);
+      } catch {
+        showJoinNotification(`Codice: ${currentRoomCode}`);
+      }
+    };
 
-    document.getElementById("chatForm").onsubmit = (e) => {
+    document.getElementById("globalChatForm").onsubmit = (e) => {
       e.preventDefault();
-      const input = document.getElementById("chatInput");
+      const input = document.getElementById("globalChatInput");
       const text = input.value.trim();
       if (!text) return;
       socket.emit("global_chat_send", { name: getName(), text });
+      input.value = "";
+    };
+
+    document.getElementById("roomChatForm").onsubmit = (e) => {
+      e.preventDefault();
+      const input = document.getElementById("roomChatInput");
+      const text = input.value.trim();
+      if (!text) return;
+      socket.emit("room_chat_send", { text });
       input.value = "";
     };
 
@@ -418,16 +470,18 @@
 
     socket.on("lobby_update", ({ rooms }) => renderLobbyRooms(rooms));
     socket.on("global_chat_history", (history) => {
-      document.getElementById("chatMessages").innerHTML = "";
-      (history || []).forEach(appendChatMsg);
+      document.getElementById("globalChatMessages").innerHTML = "";
+      (history || []).forEach(msg => appendChatMsg("globalChatMessages", msg));
     });
-    socket.on("global_chat_message", appendChatMsg);
+    socket.on("global_chat_message", (msg) => appendChatMsg("globalChatMessages", msg));
+    socket.on("room_chat_message", (msg) => appendChatMsg("roomChatMessages", msg));
 
     socket.on("init_player", ({ isHost, cards, room }) => {
       myCards = cards;
       document.getElementById("drawBtn").disabled = !isHost;
       document.getElementById("resetBtn").disabled = !isHost;
       renderCards();
+      renderRoomChatHistory(room.chat);
       applyRoomState(room);
       showView(true);
     });

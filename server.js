@@ -17,8 +17,8 @@ const io = new Server(server, {
 });
 
 const rooms = new Map();
-const globalChat = []; // ultimi messaggi globali in memoria
-const globalUsers = new Map(); // socketId -> name
+const globalChat = [];
+const globalUsers = new Map();
 
 function createDeck() {
   const nums = Array.from({ length: 90 }, (_, i) => i + 1);
@@ -66,7 +66,8 @@ function getOrCreateRoom(code) {
       deck: createDeck(),
       drawn: [],
       players: new Map(),
-      prizes: { ambo: null, terno: null, quaterna: null, cinquina: null, tombola: null }
+      prizes: { ambo: null, terno: null, quaterna: null, cinquina: null, tombola: null },
+      chat: []
     });
   }
   return rooms.get(key);
@@ -103,6 +104,7 @@ function serializeRoom(room) {
     drawn: room.drawn,
     remaining: room.deck.length,
     prizes: room.prizes,
+    chat: room.chat,
     players: Array.from(room.players.values()).map(p => ({
       playerId: p.playerId,
       name: p.name,
@@ -148,8 +150,28 @@ io.on("connection", (socket) => {
       time: new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })
     };
     globalChat.push(msg);
-    if (globalChat.length > 60) globalChat.shift();
+    if (globalChat.length > 80) globalChat.shift();
     io.emit("global_chat_message", msg);
+  });
+
+  socket.on("room_chat_send", ({ text }) => {
+    const { code, playerId } = socket.data || {};
+    const room = rooms.get(code);
+    if (!room) return;
+    const player = room.players.get(playerId);
+    const cleanName = String(player?.name || globalUsers.get(socket.id) || "Giocatore").slice(0, 20);
+    const cleanText = String(text || "").trim().slice(0, 240);
+    if (!cleanText) return;
+
+    const msg = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: cleanName,
+      text: cleanText,
+      time: new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })
+    };
+    room.chat.push(msg);
+    if (room.chat.length > 80) room.chat.shift();
+    io.to(room.code).emit("room_chat_message", msg);
   });
 
   socket.on("join_room", ({ code, playerId, name, cardsCount = 2 }) => {

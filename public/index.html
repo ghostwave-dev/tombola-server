@@ -50,12 +50,12 @@
       background: #10241a; border: 1px solid #28513c; border-radius: 12px; padding: 10px 12px;
     }
 
-    .chat-box { display: grid; grid-template-rows: auto 1fr auto; height: 420px; }
+    .chat-box { display: grid; grid-template-rows: auto 1fr auto; height: 240px; }
     .chat-messages {
-      overflow-y: auto; display: grid; gap: 8px; padding: 10px;
-      background: #0d1d15; border-radius: 10px; border: 1px solid #244736; margin: 10px 0;
+      overflow-y: auto; display: grid; gap: 6px; padding: 8px;
+      background: #0d1d15; border-radius: 10px; border: 1px solid #244736; margin: 6px 0;
     }
-    .msg { background: #163023; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
+    .msg { background: #163023; padding: 6px 9px; border-radius: 8px; font-size: 13px; }
     .msg-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--gold); margin-bottom: 2px; }
 
     .sidebar-stack { display: grid; gap: 14px; position: sticky; top: 76px; }
@@ -186,7 +186,7 @@
       </div>
 
       <aside class="sidebar-stack">
-        <section id="roomChatPanel" class="card-box chat-box hidden" style="height:310px;border-color:var(--gold)">
+        <section id="roomChatPanel" class="card-box chat-box hidden" style="height:210px;border-color:var(--gold)">
           <div>
             <strong>🔒 Chat di Stanza <span id="roomChatCode" style="color:var(--gold)"></span></strong>
             <div style="font-size:12px;opacity:.75">Privata: solo chi è in questo tavolo</div>

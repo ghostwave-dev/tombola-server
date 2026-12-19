@@ -246,6 +246,7 @@ io.on("connection", (socket) => {
     });
 
     io.to(room.code).emit("player_joined", {
+      code: room.code,
       name: player.name,
       cardsCount: player.cards.length,
       isNew: !existed
@@ -266,6 +267,9 @@ io.on("connection", (socket) => {
         const nextOnline = Array.from(room.players.values()).find(p => p.socketId);
         room.hostId = nextOnline ? nextOnline.playerId : null;
       }
+    }
+    if (player) {
+      io.to(room.code).emit("player_left", { code: room.code, name: player.name });
     }
     socket.leave(room.code);
     socket.data = {};
@@ -337,6 +341,7 @@ io.on("connection", (socket) => {
           const nextOnline = Array.from(room.players.values()).find(p => p.socketId);
           room.hostId = nextOnline ? nextOnline.playerId : null;
         }
+        io.to(room.code).emit("player_left", { code: room.code, name: player.name });
         io.to(room.code).emit("room_state", serializeRoom(room));
       }
     }

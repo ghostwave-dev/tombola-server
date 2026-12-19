@@ -505,8 +505,16 @@
       showView(true);
     });
 
-    socket.on("player_joined", ({ name: joinedName, cardsCount: cnt, isNew }) => {
-      if (inRoom) showJoinNotification(isNew ? `👋 ${joinedName} è entrato (${cnt})` : `🔄 ${joinedName} è tornato`);
+    socket.on("player_joined", ({ code, name: joinedName, cardsCount: cnt, isNew }) => {
+      if (inRoom && code && code === currentRoomCode) {
+        showJoinNotification(isNew ? `👋 ${joinedName} è entrato (${cnt})` : `🔄 ${joinedName} è tornato`);
+      }
+    });
+
+    socket.on("player_left", ({ code, name: leftName }) => {
+      if (inRoom && code && code === currentRoomCode) {
+        showJoinNotification(`🚪 ${leftName} è uscito`);
+      }
     });
 
     socket.on("cards_updated", (cards) => { myCards = cards; markedSet.clear(); renderCards(); });

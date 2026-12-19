@@ -292,7 +292,6 @@
     let toastTimer = null;
     const seenGlobalIds = new Set();
 
-    applyDeviceMode();
     const boardEl = document.getElementById("board");
     for (let i = 1; i <= 90; i++) {
       const d = document.createElement("div");
@@ -397,6 +396,7 @@
     });
 
     window.addEventListener("resize", applyDeviceMode);
+    applyDeviceMode();
 
     function showView(roomActive) {
       inRoom = roomActive;

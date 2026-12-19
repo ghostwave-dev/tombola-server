@@ -111,19 +111,15 @@ function getActiveRoomsSummary() {
   const list = [];
   for (const [code, room] of rooms.entries()) {
     const onlinePlayers = Array.from(room.players.values()).filter(p => Boolean(p.socketId));
-    if (onlinePlayers.length > 0) {
-      list.push({
-        code,
-        creatorId: room.creatorId,
-        creatorName: room.creatorName || "Giocatore",
-        playersCount: onlinePlayers.length,
-        drawnCount: room.drawn.length
-      });
-    } else {
-      rooms.delete(code);
-    }
+    list.push({
+      code,
+      creatorId: room.creatorId,
+      creatorName: room.creatorName || "Giocatore",
+      playersCount: onlinePlayers.length,
+      drawnCount: room.drawn.length
+    });
   }
-  return list.sort((a, b) => b.playersCount - a.playersCount);
+  return list.sort((a, b) => b.playersCount - a.playersCount || a.code.localeCompare(b.code));
 }
 
 function broadcastLobby() {

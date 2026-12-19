@@ -18,6 +18,14 @@
     }
     .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 800; }
     .pill-room { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #264837; color: var(--gold); }
+    .topbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .join-toast {
+      font-size: 13px; font-weight: 700; color: #102018; background: var(--gold);
+      padding: 7px 11px; border-radius: 999px;
+      opacity: 0; transform: translateY(-4px); pointer-events: none;
+      transition: opacity .25s ease, transform .25s ease;
+    }
+    .join-toast.show { opacity: 1; transform: translateY(0); }
     .users-btn {
       display: inline-flex; align-items: center; gap: 8px;
       background: #234333; color: var(--text); border: 1px solid #3c6e55;
@@ -68,10 +76,13 @@
         <span id="roomPill" class="pill-room">Stanza: --</span>
         <span id="meBadge" style="font-size:13px;opacity:.85">Non entrato</span>
       </div>
-      <button id="usersBtn" class="users-btn" type="button" title="Vedi chi è connesso">
-        <span class="dot"></span>
-        <span id="usersCount">0 online</span>
-      </button>
+      <div class="topbar-right">
+        <span id="joinToast" class="join-toast" aria-live="polite"></span>
+        <button id="usersBtn" class="users-btn" type="button" title="Vedi chi è connesso">
+          <span class="dot"></span>
+          <span id="usersCount">0 online</span>
+        </button>
+      </div>
     </header>
 
     <section id="joinBox" class="card-box row">
@@ -161,6 +172,8 @@
     let myCards = [];
     let markedSet = new Set();
     let latestPlayers = [];
+    let currentHostId = null;
+    let toastTimer = null;
 
     const boardEl = document.getElementById("board");
     for (let i = 1; i <= 90; i++) {
@@ -180,6 +193,14 @@
       return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
     }
 
+    function showJoinNotification(text) {
+      const el = document.getElementById("joinToast");
+      el.textContent = text;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 4500);
+    }
+
     function renderPlayersModal() {
       const list = document.getElementById("playersList");
       if (!latestPlayers.length) {
@@ -189,7 +210,7 @@
       list.innerHTML = latestPlayers.map(p => `
         <div class="player-row">
           <div>
-            <strong>${escapeHtml(p.name)}</strong>
+            <strong>${escapeHtml(p.name)}</strong>${p.playerId === currentHostId ? " · 👑 Banco" : ""}
             <div style="font-size:12px;opacity:.75">${p.cardsCount} cartell${p.cardsCount === 1 ? "a" : "e"}</div>
           </div>
           <span class="${p.online ? "badge-on" : "badge-off"}">${p.online ? "● online" : "offline"}</span>
@@ -227,6 +248,7 @@
     }
 
     function applyRoomState(room) {
+      currentHostId = room.hostId || null;
       const drawnSet = new Set(room.drawn);
       for (let i = 1; i <= 90; i++) {
         document.getElementById("b-" + i).classList.toggle("drawn", drawnSet.has(i));
@@ -268,6 +290,10 @@
         document.getElementById("resetBtn").disabled = !isHost;
         renderCards();
         applyRoomState(room);
+      });
+
+      socket.on("player_joined", ({ name: joinedName, cardsCount: cnt, isNew }) => {
+        showJoinNotification(isNew ? `👋 ${joinedName} è entrato (${cnt})` : `🔄 ${joinedName} è tornato`);
       });
 
       socket.on("cards_updated", (cards) => { myCards = cards; markedSet.clear(); renderCards(); });

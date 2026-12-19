@@ -1,14 +1,15 @@
 const express = require("express");
-const path = require("path");
 const http = require("http");
+const path = require("path");
 const cors = require("cors");
 const { Server } = require("socket.io");
 
 const app = express();
 app.use(cors());
 app.use(express.static(path.join(__dirname, "public")));
+
 app.get("/health", (_, res) => res.status(200).send("OK"));
-app.get("/", (_, res) => res.status(200).send("Tombola server attivo. Usa /health per il controllo."));
+app.get("/status", (_, res) => res.status(200).send("Tombola server attivo. Usa /health per il controllo."));
 
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -26,16 +27,13 @@ function createDeck() {
   return nums;
 }
 
-// Genera una cartella 3x9 valida (5 numeri per riga, decine ordinate)
 function generateCard() {
   const colRanges = [
     [1, 9], [10, 19], [20, 29], [30, 39], [40, 49],
     [50, 59], [60, 69], [70, 79], [80, 90]
   ];
-  const used = new Set();
   const grid = Array.from({ length: 3 }, () => Array(9).fill(null));
 
-  // Scegli 5 colonne per riga
   const rowCols = [0, 1, 2].map(() => {
     const cols = [0, 1, 2, 3, 4, 5, 6, 7, 8].sort(() => Math.random() - 0.5);
     return cols.slice(0, 5).sort((a, b) => a - b);
@@ -51,7 +49,6 @@ function generateCard() {
     const picks = pool.slice(0, rowsWithCol.length).sort((a, b) => a - b);
     rowsWithCol.forEach((r, idx) => {
       grid[r][c] = picks[idx];
-      used.add(picks[idx]);
     });
   }
 
@@ -66,7 +63,7 @@ function getOrCreateRoom(code) {
       hostId: null,
       deck: createDeck(),
       drawn: [],
-      players: new Map(), // playerId -> { name, cards, socketId }
+      players: new Map(),
       prizes: { ambo: null, terno: null, quaterna: null, cinquina: null, tombola: null }
     });
   }
@@ -76,10 +73,12 @@ function getOrCreateRoom(code) {
 function serializeRoom(room) {
   return {
     code: room.code,
+    hostId: room.hostId,
     drawn: room.drawn,
     remaining: room.deck.length,
     prizes: room.prizes,
     players: Array.from(room.players.values()).map(p => ({
+      playerId: p.playerId,
       name: p.name,
       cardsCount: p.cards.length,
       online: Boolean(p.socketId)
@@ -106,7 +105,9 @@ io.on("connection", (socket) => {
     if (!room.hostId) room.hostId = playerId;
 
     const safeCount = Math.max(1, Math.min(6, Number(cardsCount) || 2));
+    const existed = room.players.has(playerId);
     let player = room.players.get(playerId);
+
     if (!player) {
       const cards = Array.from({ length: safeCount }, generateCard);
       player = { playerId, name: (name || "Giocatore").slice(0, 20), cards, socketId: socket.id };
@@ -125,6 +126,13 @@ io.on("connection", (socket) => {
       cards: player.cards,
       room: serializeRoom(room)
     });
+
+    io.to(room.code).emit("player_joined", {
+      name: player.name,
+      cardsCount: player.cards.length,
+      isNew: !existed
+    });
+
     io.to(room.code).emit("room_state", serializeRoom(room));
   });
 
@@ -142,7 +150,7 @@ io.on("connection", (socket) => {
   socket.on("claim_prize", ({ prizeType }) => {
     const { code, playerId } = socket.data || {};
     const room = rooms.get(code);
-    if (!room || !room.prizes.hasOwnProperty(prizeType)) return;
+    if (!room || !Object.prototype.hasOwnProperty.call(room.prizes, prizeType)) return;
     if (room.prizes[prizeType]) {
       socket.emit("claim_result", { ok: false, reason: "Premio già assegnato." });
       return;
@@ -173,7 +181,7 @@ io.on("connection", (socket) => {
     room.prizes = { ambo: null, terno: null, quaterna: null, cinquina: null, tombola: null };
     for (const p of room.players.values()) {
       p.cards = Array.from({ length: p.cards.length || 2 }, generateCard);
-      io.to(p.socketId).emit("cards_updated", p.cards);
+      if (p.socketId) io.to(p.socketId).emit("cards_updated", p.cards);
     }
     io.to(room.code).emit("room_state", serializeRoom(room));
   });

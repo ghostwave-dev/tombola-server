@@ -93,6 +93,24 @@
     .num.empty { background: transparent; cursor: default; }
     .num.hit { background: var(--accent); color: #fff; }
     .prizes { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .device-pill { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #1e3d2d; border: 1px solid #3c6e55; color: #d8efe2; cursor: pointer; }
+    .mobile-tabs { display: none; }
+    body.mode-mobile { padding: 10px 10px 76px; }
+    body.mode-mobile .split-layout { grid-template-columns: 1fr; }
+    body.mode-mobile .sidebar-stack { position: static; }
+    body.mode-mobile .big-num { font-size: 46px; }
+    body.mode-mobile .chat-box { height: 220px !important; }
+    body.mode-mobile .mobile-tabs {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+      padding: 8px 10px; background: rgba(15, 32, 24, 0.97);
+      border-top: 1px solid var(--border); backdrop-filter: blur(8px);
+    }
+    body.mode-mobile .mobile-tabs button { padding: 10px 6px; font-size: 13px; border-radius: 10px; background: #234333; }
+    body.mode-mobile .mobile-tabs button.active { background: var(--accent); }
+    body.mode-mobile .m-hide { display: none !important; }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -104,6 +122,7 @@
         <span id="roomPill" class="pill-room">Home</span>
         <span id="creatorPill" class="pill-creator hidden"></span>
         <span id="meBadge" style="font-size:13px;opacity:.85">Ospite</span>
+        <button id="deviceModeBtn" class="device-pill" type="button" title="Cambia modalità schermo">📱 Auto</button>
       </div>
       <div class="topbar-right">
         <span id="joinToast" class="join-toast" aria-live="polite"></span>
@@ -223,6 +242,13 @@
     </div>
   </div>
 
+
+  <nav id="mobileTabs" class="mobile-tabs hidden" aria-label="Navigazione mobile">
+    <button type="button" data-mtab="game" class="active">🎲 Gioco</button>
+    <button type="button" data-mtab="cards">🎟️ Cartelle</button>
+    <button type="button" data-mtab="chat">💬 Chat</button>
+  </nav>
+
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const SMORFIA = {
@@ -266,6 +292,7 @@
     let toastTimer = null;
     const seenGlobalIds = new Set();
 
+    applyDeviceMode();
     const boardEl = document.getElementById("board");
     for (let i = 1; i <= 90; i++) {
       const d = document.createElement("div");
@@ -293,6 +320,84 @@
 
     nameInput.addEventListener("change", () => socket.emit("set_global_name", getName()));
 
+
+    let forcedMode = localStorage.getItem("tombola_device_mode") || "auto";
+    let activeMobileTab = "game";
+
+    function detectIsMobile() {
+      if (forcedMode === "mobile") return true;
+      if (forcedMode === "desktop") return false;
+      const ua = navigator.userAgent || "";
+      const isPhoneUA = /Android|iPhone|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+      const isSmallScreen = window.matchMedia("(max-width: 820px)").matches;
+      return isPhoneUA || isSmallScreen;
+    }
+
+    function applyDeviceMode() {
+      const isMob = detectIsMobile();
+      document.body.classList.toggle("mode-mobile", isMob);
+      const btn = document.getElementById("deviceModeBtn");
+      if (btn) {
+        if (forcedMode === "auto") btn.textContent = isMob ? "📱 Auto (Cell)" : "🖥️ Auto (PC)";
+        else if (forcedMode === "mobile") btn.textContent = "📱 Cell";
+        else btn.textContent = "🖥️ PC";
+      }
+      applyMobileTab();
+    }
+
+    function applyMobileTab() {
+      const tabsEl = document.getElementById("mobileTabs");
+      const isMob = document.body.classList.contains("mode-mobile");
+      const showTabs = inRoom && isMob;
+      tabsEl.classList.toggle("hidden", !showTabs);
+
+      const gameBoxes = document.querySelectorAll("#gameView > section.card-box");
+      const boardBox = gameBoxes[2];
+      const prizesBox = gameBoxes[1];
+      const topDrawBox = gameBoxes[0];
+      const cardsBox = document.getElementById("cardsArea");
+      const sidebar = document.querySelector(".sidebar-stack");
+
+      [topDrawBox, prizesBox, boardBox, cardsBox, sidebar].forEach(el => el && el.classList.remove("m-hide"));
+
+      if (!showTabs) return;
+
+      if (activeMobileTab === "game") {
+        if (cardsBox) cardsBox.classList.add("m-hide");
+        if (sidebar) sidebar.classList.add("m-hide");
+      } else if (activeMobileTab === "cards") {
+        if (topDrawBox) topDrawBox.classList.add("m-hide");
+        if (prizesBox) prizesBox.classList.add("m-hide");
+        if (boardBox) boardBox.classList.add("m-hide");
+        if (sidebar) sidebar.classList.add("m-hide");
+      } else if (activeMobileTab === "chat") {
+        if (topDrawBox) topDrawBox.classList.add("m-hide");
+        if (prizesBox) prizesBox.classList.add("m-hide");
+        if (boardBox) boardBox.classList.add("m-hide");
+        if (cardsBox) cardsBox.classList.add("m-hide");
+      }
+
+      tabsEl.querySelectorAll("button").forEach(b => {
+        b.classList.toggle("active", b.dataset.mtab === activeMobileTab);
+      });
+    }
+
+    document.getElementById("deviceModeBtn").onclick = () => {
+      forcedMode = forcedMode === "auto" ? "mobile" : (forcedMode === "mobile" ? "desktop" : "auto");
+      localStorage.setItem("tombola_device_mode", forcedMode);
+      applyDeviceMode();
+    };
+
+    document.querySelectorAll("#mobileTabs button").forEach(btn => {
+      btn.onclick = () => {
+        activeMobileTab = btn.dataset.mtab;
+        applyMobileTab();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    });
+
+    window.addEventListener("resize", applyDeviceMode);
+
     function showView(roomActive) {
       inRoom = roomActive;
       document.getElementById("homeView").classList.toggle("hidden", roomActive);
@@ -304,8 +409,10 @@
       document.getElementById("creatorPill").classList.toggle("hidden", !roomActive);
       if (!roomActive) {
         currentRoomCode = null;
+        activeMobileTab = "game";
         document.getElementById("roomPill").textContent = "Home";
       }
+      applyMobileTab();
     }
 
     function showJoinNotification(text) {

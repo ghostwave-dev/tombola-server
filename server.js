@@ -1,10 +1,12 @@
 const express = require("express");
+const path = require("path");
 const http = require("http");
 const cors = require("cors");
 const { Server } = require("socket.io");
 
 const app = express();
 app.use(cors());
+app.use(express.static(path.join(__dirname, "public")));
 app.get("/health", (_, res) => res.status(200).send("OK"));
 app.get("/", (_, res) => res.status(200).send("Tombola server attivo. Usa /health per il controllo."));
 

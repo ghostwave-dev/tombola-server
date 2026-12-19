@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tombola Natalizia Live</title>
+  <style>
+    :root { --bg:#0f2018; --panel:#173124; --border:#2b5741; --accent:#d63b2f; --gold:#ffd166; --text:#f5f5f0; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 14px; }
+    .wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 14px; }
+
+    .topbar {
+      position: sticky; top: 10px; z-index: 20;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      background: rgba(23, 49, 36, 0.94); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px;
+    }
+    .brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 800; }
+    .pill-room { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #264837; color: var(--gold); }
+    .users-btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: #234333; color: var(--text); border: 1px solid #3c6e55;
+      padding: 8px 12px; border-radius: 999px; font-weight: 700; cursor: pointer;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 8px #4ade80; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 50;
+      display: none; place-items: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 100%; max-width: 420px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px; display: grid; gap: 12px;
+    }
+    .player-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #10241a; padding: 10px 12px; border-radius: 10px;
+    }
+    .badge-off { opacity: 0.55; font-size: 12px; }
+    .badge-on { color: #4ade80; font-size: 12px; font-weight: 700; }
+
+    .card-box { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, button, select { padding: 10px 12px; border-radius: 10px; border: 0; font-size: 15px; }
+    input, select { background: #0f2219; color: var(--text); border: 1px solid #2e5943; }
+    button { background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #2c4c3c; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .big-num { font-size: 62px; font-weight: 900; color: var(--gold); line-height: 1; }
+    .smorfia { color: #d8efe2; font-size: 15px; margin-top: 4px; }
+    .board { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 10px; }
+    .cell { padding: 7px 0; text-align: center; border-radius: 6px; background: #11241a; font-size: 13px; }
+    .cell.drawn { background: var(--gold); color: #102018; font-weight: 800; }
+    .cartella { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; background: #fff8e7; color: #1b1b1b; padding: 10px; border-radius: 12px; margin-top: 10px; }
+    .num { aspect-ratio: 1; display: grid; place-items: center; border-radius: 8px; background: #efe3c6; font-weight: 700; cursor: pointer; user-select: none; }
+    .num.empty { background: transparent; cursor: default; }
+    .num.hit { background: var(--accent); color: #fff; }
+    .prizes { display: flex; flex-wrap: wrap; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <span>🎄 Tombola Live</span>
+        <span id="roomPill" class="pill-room">Stanza: --</span>
+        <span id="meBadge" style="font-size:13px;opacity:.85">Non entrato</span>
+      </div>
+      <button id="usersBtn" class="users-btn" type="button" title="Vedi chi è connesso">
+        <span class="dot"></span>
+        <span id="usersCount">0 online</span>
+      </button>
+    </header>
+
+    <section id="joinBox" class="card-box row">
+      <input id="roomCode" value="NATALE26" placeholder="Codice stanza" style="width:130px" />
+      <input id="playerName" placeholder="Il tuo nome (visibile a tutti)" style="flex:1;min-width:200px" />
+      <select id="cardsCount">
+        <option value="1">1 cartella</option>
+        <option value="2" selected>2 cartelle</option>
+        <option value="4">4 cartelle</option>
+      </select>
+      <button id="joinBtn">Entra in stanza</button>
+    </section>
+
+    <section class="card-box row" style="justify-content:space-between">
+      <div>
+        <div style="font-size:13px;opacity:.8">Ultimo estratto</div>
+        <div id="lastNum" class="big-num">--</div>
+        <div id="smorfiaText" class="smorfia">In attesa dell'estrazione...</div>
+        <div id="remainingInfo" style="opacity:.75;font-size:13px;margin-top:4px">Estratti: 0/90 · Rimasti: 90</div>
+      </div>
+      <div class="row">
+        <button id="drawBtn" disabled>Estrai numero (Banco)</button>
+        <button id="resetBtn" class="secondary" disabled>Nuova manche</button>
+      </div>
+    </section>
+
+    <section class="card-box">
+      <div class="row" style="justify-content:space-between">
+        <strong>Premi & Reclamo</strong>
+        <span id="statusMsg" style="color:var(--gold);font-weight:700"></span>
+      </div>
+      <div class="prizes" style="margin-top:8px">
+        <button class="secondary claim" data-prize="ambo">Ambo</button>
+        <button class="secondary claim" data-prize="terno">Terno</button>
+        <button class="secondary claim" data-prize="quaterna">Quaterna</button>
+        <button class="secondary claim" data-prize="cinquina">Cinquina</button>
+        <button class="claim" data-prize="tombola">TOMBOLA!</button>
+      </div>
+      <div id="winnersList" style="margin-top:10px;font-size:14px"></div>
+    </section>
+
+    <section class="card-box">
+      <strong>Tabellone (1–90)</strong>
+      <div id="board" class="board"></div>
+    </section>
+
+    <section id="cardsArea"></section>
+  </div>
+
+  <div id="usersModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between">
+        <strong>Giocatori nella stanza</strong>
+        <button id="closeUsersBtn" class="secondary" type="button">Chiudi</button>
+      </div>
+      <div id="playersList" style="display:grid;gap:8px"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const SMORFIA = {
+      1:"L'Italia", 2:"A 'mbriana", 3:"A jatta", 4:"O puorco", 5:"A mano", 6:"Chella ca guarda 'nterra",
+      7:"O vaso", 8:"A Madonna", 9:"A figliata", 10:"E fasule", 11:"E surice", 12:"O surdato",
+      13:"Sant'Antonio", 14:"O mbriaco", 15:"O guaglione", 16:"O culo", 17:"A disgrazia", 18:"O sanghe",
+      19:"A resata", 20:"A festa", 21:"A femmena annura", 22:"O pazzo", 23:"O scemo", 24:"E gguardie",
+      25:"Natale", 26:"Nanninella", 27:"O cantero 'ngopp'o lietto", 28:"E zizze", 29:"O pate d'e criature",
+      30:"E palle d'o tenente", 31:"O patrone 'e casa", 32:"O capitone", 33:"L'anne 'e Cristo", 34:"A capa",
+      35:"L'auciello", 36:"E castagnelle", 37:"O monaco", 38:"E mmazzate", 39:"A funa 'nganna",
+      40:"A paposcia", 41:"O curtiello", 42:"O ccafè", 43:"Onna 'mporta", 44:"E ccancelle",
+      45:"O vino", 46:"E denare", 47:"O muorto", 48:"O muorto che parla", 49:"O piezzo 'e carne",
+      50:"O ppane", 51:"O ciardino", 52:"A mamma", 53:"O viecchio", 54:"O cappiello", 55:"A musica",
+      56:"A caruta", 57:"O scartellato", 58:"O paccotto", 59:"Pigliammo 'o pilo", 60:"Si lagnano",
+      61:"O cacciatore", 62:"O muorto acciso", 63:"A sposa", 64:"A sciammeria", 65:"O chianto",
+      66:"E ddoie zetelle", 67:"O totano int'a chitarra", 68:"A zuppa cotta", 69:"Sott'e 'ncoppa",
+      70:"O palazzo", 71:"L'ommo 'e merda", 72:"A maraviglia", 73:"O spitale", 74:"A grotta",
+      75:"Pullecenella", 76:"A funtana", 77:"E riavule", 78:"A bella figliola", 79:"O mariuolo",
+      80:"A vocca", 81:"E sciure", 82:"A tavula 'mbandita", 83:"O maletiempo", 84:"A chiesa",
+      85:"L'aneme 'purgatorio", 86:"A puteca", 87:"E perucchie", 88:"E caciocavalle", 89:"A vecchia",
+      90:"A paura"
+    };
+
+    const playerId = localStorage.getItem("tombola_pid") || crypto.randomUUID();
+    localStorage.setItem("tombola_pid", playerId);
+
+    let socket = null;
+    let myCards = [];
+    let markedSet = new Set();
+    let latestPlayers = [];
+
+    const boardEl = document.getElementById("board");
+    for (let i = 1; i <= 90; i++) {
+      const d = document.createElement("div");
+      d.className = "cell";
+      d.id = "b-" + i;
+      d.textContent = i;
+      boardEl.appendChild(d);
+    }
+
+    const modal = document.getElementById("usersModal");
+    document.getElementById("usersBtn").onclick = () => { renderPlayersModal(); modal.classList.add("open"); };
+    document.getElementById("closeUsersBtn").onclick = () => modal.classList.remove("open");
+    modal.onclick = (e) => { if (e.target === modal) modal.classList.remove("open"); };
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    function renderPlayersModal() {
+      const list = document.getElementById("playersList");
+      if (!latestPlayers.length) {
+        list.innerHTML = `<div style="opacity:.75">Nessun giocatore ancora registrato.</div>`;
+        return;
+      }
+      list.innerHTML = latestPlayers.map(p => `
+        <div class="player-row">
+          <div>
+            <strong>${escapeHtml(p.name)}</strong>
+            <div style="font-size:12px;opacity:.75">${p.cardsCount} cartell${p.cardsCount === 1 ? "a" : "e"}</div>
+          </div>
+          <span class="${p.online ? "badge-on" : "badge-off"}">${p.online ? "● online" : "offline"}</span>
+        </div>
+      `).join("");
+    }
+
+    function renderCards() {
+      const area = document.getElementById("cardsArea");
+      area.innerHTML = "";
+      myCards.forEach((card, idx) => {
+        const box = document.createElement("div");
+        box.className = "card-box";
+        box.innerHTML = `<strong>Cartella #${idx + 1}</strong>`;
+        const grid = document.createElement("div");
+        grid.className = "cartella";
+        card.grid.flat().forEach(val => {
+          const cell = document.createElement("div");
+          if (!val) {
+            cell.className = "num empty";
+          } else {
+            cell.className = "num" + (markedSet.has(val) ? " hit" : "");
+            cell.textContent = val;
+            cell.onclick = () => {
+              if (markedSet.has(val)) markedSet.delete(val);
+              else markedSet.add(val);
+              renderCards();
+            };
+          }
+          grid.appendChild(cell);
+        });
+        box.appendChild(grid);
+        area.appendChild(box);
+      });
+    }
+
+    function applyRoomState(room) {
+      const drawnSet = new Set(room.drawn);
+      for (let i = 1; i <= 90; i++) {
+        document.getElementById("b-" + i).classList.toggle("drawn", drawnSet.has(i));
+      }
+      const last = room.drawn[room.drawn.length - 1];
+      document.getElementById("lastNum").textContent = last ?? "--";
+      document.getElementById("smorfiaText").textContent = last ? `${last} — ${SMORFIA[last] || ""}` : "In attesa dell'estrazione...";
+      document.getElementById("remainingInfo").textContent = `Estratti: ${room.drawn.length}/90 · Rimasti: ${room.remaining}`;
+      document.getElementById("roomPill").textContent = `Stanza: ${room.code}`;
+
+      latestPlayers = room.players || [];
+      const onlineCount = latestPlayers.filter(p => p.online).length;
+      document.getElementById("usersCount").textContent = `${onlineCount} online`;
+      if (modal.classList.contains("open")) renderPlayersModal();
+
+      const prizesTxt = Object.entries(room.prizes)
+        .map(([k, v]) => `${k.toUpperCase()}: ${v ? v.name : "libero"}`)
+        .join(" · ");
+      document.getElementById("winnersList").textContent = prizesTxt;
+    }
+
+    document.getElementById("joinBtn").onclick = () => {
+      const code = document.getElementById("roomCode").value.trim().toUpperCase();
+      const name = (document.getElementById("playerName").value.trim() || "Giocatore").slice(0, 20);
+      const cardsCount = Number(document.getElementById("cardsCount").value);
+
+      if (socket) socket.disconnect();
+      socket = io({ transports: ["websocket", "polling"] });
+
+      socket.on("connect", () => {
+        socket.emit("join_room", { code, playerId, name, cardsCount });
+        document.getElementById("meBadge").textContent = `Tu: ${name}`;
+        document.getElementById("statusMsg").textContent = "Connesso!";
+      });
+
+      socket.on("init_player", ({ isHost, cards, room }) => {
+        myCards = cards;
+        document.getElementById("drawBtn").disabled = !isHost;
+        document.getElementById("resetBtn").disabled = !isHost;
+        renderCards();
+        applyRoomState(room);
+      });
+
+      socket.on("cards_updated", (cards) => { myCards = cards; markedSet.clear(); renderCards(); });
+      socket.on("number_drawn", ({ room }) => applyRoomState(room));
+      socket.on("room_state", (room) => applyRoomState(room));
+      socket.on("prize_won", ({ prizeType, winner, room }) => {
+        applyRoomState(room);
+        document.getElementById("statusMsg").textContent = `🎉 ${prizeType.toUpperCase()} vinto da ${winner}!`;
+      });
+      socket.on("claim_result", ({ ok, reason }) => {
+        if (!ok) document.getElementById("statusMsg").textContent = `⚠️ ${reason}`;
+      });
+    };
+
+    document.getElementById("drawBtn").onclick = () => socket?.emit("draw_number");
+    document.getElementById("resetBtn").onclick = () => {
+      if (confirm("Avviare una nuova manche con nuove cartelle?")) socket?.emit("reset_game");
+    };
+    document.querySelectorAll(".claim").forEach(btn => {
+      btn.onclick = () => socket?.emit("claim_prize", { prizeType: btn.dataset.prize });
+    });
+  </script>
+</body>
+</html>

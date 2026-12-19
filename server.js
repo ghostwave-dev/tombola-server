@@ -6,6 +6,7 @@ const { Server } = require("socket.io");
 const app = express();
 app.use(cors());
 app.get("/health", (_, res) => res.status(200).send("OK"));
+app.get("/", (_, res) => res.status(200).send("Tombola server attivo. Usa /health per il controllo."));
 
 const server = http.createServer(app);
 const io = new Server(server, {

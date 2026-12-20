@@ -280,7 +280,7 @@ io.on("connection", (socket) => {
   socket.on("draw_number", () => {
     const { code, playerId } = socket.data || {};
     const room = rooms.get(code);
-    if (!room || room.hostId !== playerId) return;
+    if (!room || (room.creatorId ? room.creatorId !== playerId : room.hostId !== playerId)) return;
     if (!room.deck.length) return;
 
     const number = room.deck.pop();

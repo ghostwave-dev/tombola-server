@@ -415,6 +415,27 @@
       applyMobileTab();
     }
 
+
+    const MALE_EXCEPTIONS = new Set(["andrea","luca","mattia","nicola","simone","elia","tobia","enea","giosue","geremia","davide","michele","daniele","emanuele","samuele","gabriele","raffaele","cosimo","bruno","marco"]);
+    const FEMALE_EXCEPTIONS = new Set(["miriam","noemi","rachel","rachele","iris","ines","beatrice","alice","chiara","giulia","sofia","aurora","giorgia","martina","alessia","agata"]);
+
+    function detectGender(name) {
+      const first = String(name || "").trim().split(/\s+/)[0].toLowerCase().replace(/[^a-zà-öø-ÿ]/gi, "");
+      if (!first) return "neutral";
+      if (MALE_EXCEPTIONS.has(first)) return "m";
+      if (FEMALE_EXCEPTIONS.has(first)) return "f";
+      if (first.endsWith("a")) return "f";
+      if (first.endsWith("o")) return "m";
+      return "neutral";
+    }
+
+    function verbByGender(name, mForm, fForm, nForm) {
+      const g = detectGender(name);
+      if (g === "f") return fForm;
+      if (g === "m") return mForm;
+      return nForm;
+    }
+
     function showJoinNotification(text) {
       const el = document.getElementById("joinToast");
       el.textContent = text;
@@ -535,7 +556,7 @@
       document.getElementById("roomPill").textContent = `Stanza: ${room.code}`;
       document.getElementById("creatorPill").textContent = currentCreatorId === playerId
         ? "✨ Tu hai creato la stanza"
-        : `✨ Creata da ${currentCreatorName}`;
+        : `✨ ${currentCreatorName} ha creato la stanza`;
       document.getElementById("roomChatCode").textContent = room.code;
 
       latestPlayers = room.players || [];
@@ -614,13 +635,17 @@
 
     socket.on("player_joined", ({ code, name: joinedName, cardsCount: cnt, isNew }) => {
       if (inRoom && code && code === currentRoomCode) {
-        showJoinNotification(isNew ? `👋 ${joinedName} è entrato (${cnt})` : `🔄 ${joinedName} è tornato`);
+        const v = isNew
+          ? verbByGender(joinedName, "è entrato", "è entrata", "è entrato/a")
+          : verbByGender(joinedName, "è tornato", "è tornata", "è tornato/a");
+        showJoinNotification(`${isNew ? "👋" : "🔄"} ${joinedName} ${v} (${cnt})`);
       }
     });
 
     socket.on("player_left", ({ code, name: leftName }) => {
       if (inRoom && code && code === currentRoomCode) {
-        showJoinNotification(`🚪 ${leftName} è uscito`);
+        const v = verbByGender(leftName, "è uscito", "è uscita", "è uscito/a");
+        showJoinNotification(`🚪 ${leftName} ${v}`);
       }
     });
 

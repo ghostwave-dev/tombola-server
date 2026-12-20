@@ -649,6 +649,25 @@
       });
     }
 
+
+    let voiceEnabled = false;
+    let lastSpokenCount = 0;
+    const voiceBtn = document.getElementById("voiceToggleBtn");
+    voiceBtn?.addEventListener("click", () => {
+      voiceEnabled = !voiceEnabled;
+      voiceBtn.textContent = voiceEnabled ? "🔊 Voce" : "🔇 Voce";
+    });
+    function speakDrawn(room) {
+      if (!voiceEnabled || !("speechSynthesis" in window) || !room?.drawn?.length) return;
+      if (room.drawn.length <= lastSpokenCount) return;
+      lastSpokenCount = room.drawn.length;
+      const n = room.drawn[room.drawn.length - 1];
+      const u = new SpeechSynthesisUtterance(`Numero ${n}, ${SMORFIA[n] || ""}`);
+      u.lang = "it-IT";
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    }
+  
     function applyRoomState(room) {
       currentHostId = room.hostId || null;
       currentCreatorId = room.creatorId || null;
@@ -668,6 +687,7 @@
         ? "✨ Tu hai creato la stanza"
         : `✨ ${currentCreatorName} ha creato la stanza`;
       document.getElementById("roomChatCode").textContent = room.code;
+      speakDrawn(room);
 
       latestPlayers = room.players || [];
       const onlineCount = latestPlayers.filter(p => p.online).length;

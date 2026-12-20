@@ -167,6 +167,33 @@
       color: #3d140c; border: 1px solid #9c6b19;
     }
 
+
+    .win-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      display: none; place-items: center; padding: 18px;
+      background: rgba(8, 18, 13, 0.55);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      opacity: 0; transition: opacity .25s ease;
+    }
+    .win-backdrop.open { display: grid; opacity: 1; }
+    .win-card {
+      width: 100%; max-width: 440px; text-align: center;
+      background: linear-gradient(160deg, rgba(34, 72, 53, 0.96), rgba(18, 38, 28, 0.98));
+      border: 2px solid var(--gold); border-radius: 20px; padding: 22px 20px;
+      box-shadow: 0 18px 45px rgba(0,0,0,0.55); display: grid; gap: 10px;
+      transform: scale(0.95); transition: transform .25s ease;
+    }
+    .win-backdrop.open .win-card { transform: scale(1); }
+    .win-kicker { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); font-weight: 800; }
+    .win-title { margin: 0; font-size: 28px; color: #fff; }
+    .win-prize { font-size: 20px; font-weight: 900; color: var(--gold); }
+    .win-meta { font-size: 13px; opacity: .88; }
+    .win-summary {
+      background: rgba(10, 22, 16, 0.72); border: 1px solid rgba(255,209,102,0.28);
+      border-radius: 12px; padding: 10px 12px; font-size: 13px; text-align: left;
+      display: grid; gap: 4px;
+    }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -305,6 +332,20 @@
     <button type="button" data-mtab="cards">🎟️ Cartelle</button>
     <button type="button" data-mtab="chat">💬 Chat</button>
   </nav>
+
+
+  <div id="winOverlay" class="win-backdrop" role="dialog" aria-modal="true" aria-live="assertive">
+    <div class="win-card">
+      <div class="win-kicker">🎉 Vittoria assegnata</div>
+      <h2 id="winWinnerName" class="win-title"></h2>
+      <div id="winPrizeLabel" class="win-prize"></div>
+      <div id="winMeta" class="win-meta"></div>
+      <div id="winSummary" class="win-summary"></div>
+      <div class="row" style="justify-content:center;margin-top:6px">
+        <button id="closeWinBtn" type="button">Continua a giocare</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script>
@@ -725,9 +766,46 @@
       applyRoomState(room);
     });
     socket.on("room_state", (room) => applyRoomState(room));
+
+    const winOverlay = document.getElementById("winOverlay");
+    let winTimer = null;
+
+    function closeWinOverlay() {
+      clearTimeout(winTimer);
+      winOverlay?.classList.remove("open");
+    }
+
+    function showWinOverlay(prizeType, winner, room) {
+      if (!winOverlay) return;
+      const prizeUpper = String(prizeType || "").toUpperCase();
+      const drawnCount = room?.drawn?.length ?? 0;
+      const lastNum = room?.drawn?.[drawnCount - 1];
+
+      document.getElementById("winWinnerName").textContent = winner || "Giocatore";
+      document.getElementById("winPrizeLabel").textContent = prizeUpper === "TOMBOLA" ? "🏆 TOMBOLA!" : `✨ ${prizeUpper}`;
+      document.getElementById("winMeta").textContent = lastNum
+        ? `Uscito sul ${drawnCount}° numero estratto (ultima pedina: ${lastNum})`
+        : `Assegnato dopo ${drawnCount} estrazioni`;
+
+      const entries = Object.entries(room?.prizes || {}).map(([k, v]) => {
+        const mark = k === prizeType ? " ◀ appena vinto" : "";
+        return `<div><strong>${k.toUpperCase()}:</strong> ${v ? `${escapeHtml(v.name)} (${v.at}°)${mark}` : "libero"}</div>`;
+      });
+      document.getElementById("winSummary").innerHTML = entries.join("");
+
+      winOverlay.classList.add("open");
+      clearTimeout(winTimer);
+      winTimer = setTimeout(closeWinOverlay, 6500);
+    }
+
+    document.getElementById("closeWinBtn")?.addEventListener("click", closeWinOverlay);
+    winOverlay?.addEventListener("click", (e) => { if (e.target === winOverlay) closeWinOverlay(); });
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeWinOverlay(); });
+
     socket.on("prize_won", ({ prizeType, winner, room }) => {
       applyRoomState(room);
       document.getElementById("statusMsg").textContent = `🎉 ${prizeType.toUpperCase()} vinto da ${winner}!`;
+      showWinOverlay(prizeType, winner, room);
     });
     socket.on("claim_result", ({ ok, reason }) => {
       if (!ok) document.getElementById("statusMsg").textContent = `⚠️ ${reason}`;

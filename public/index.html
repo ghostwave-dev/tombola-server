@@ -111,6 +111,62 @@
     body.mode-mobile .mobile-tabs button.active { background: var(--accent); }
     body.mode-mobile .m-hide { display: none !important; }
 
+
+    .panier-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .panier {
+      width: 84px; height: 84px; border-radius: 46% 46% 28% 28%;
+      background: repeating-linear-gradient(135deg, #c99b63 0 6px, #a87943 6px 12px);
+      border: 3px solid #7d5428; border-bottom: 9px solid #d46a8c;
+      box-shadow: inset 0 10px 14px rgba(0,0,0,0.35), 0 6px 14px rgba(0,0,0,0.35);
+      display: grid; place-items: center; position: relative;
+    }
+    .panier::before {
+      content: ""; width: 34px; height: 18px; border-radius: 50%;
+      background: #2b1a0d; border: 2px solid #8a5d2e; position: absolute; top: 8px;
+    }
+    .panier.shake { animation: panierShake 0.55s ease; }
+    @keyframes panierShake {
+      0%,100% { transform: rotate(0deg) scale(1); }
+      20% { transform: rotate(-10deg) scale(1.04); }
+      45% { transform: rotate(11deg) scale(1.06); }
+      70% { transform: rotate(-7deg) scale(1.03); }
+    }
+    .wood-ball {
+      width: 74px; height: 74px; border-radius: 50%;
+      background: radial-gradient(circle at 30% 25%, #fff3d6, #e6c392 60%, #b88b56 100%);
+      border: 3px solid #8b5e34; color: #7a1c1c;
+      display: grid; place-items: center; font-size: 30px; font-weight: 900;
+      box-shadow: inset -4px -5px 8px rgba(0,0,0,0.22), 0 5px 12px rgba(0,0,0,0.35);
+    }
+    .cartella {
+      background: linear-gradient(180deg, #fcf4df, #efe0ba);
+      border: 2px solid #cbb482; box-shadow: 0 4px 10px rgba(0,0,0,0.25);
+    }
+    .num {
+      background: #f7ebd0; border: 1px solid #d5bf92; position: relative;
+    }
+    .num.hit { background: #f7ebd0; color: #1b1b1b; }
+    .num.hit::after {
+      content: ""; position: absolute; inset: 14%; border-radius: 50%;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.35);
+    }
+    body.marker-fagiolo .num.hit::after {
+      background: radial-gradient(circle at 35% 30%, #d99b78, #8c4a2b 70%, #592914);
+      border-radius: 46% 54% 48% 52%;
+    }
+    body.marker-tappo .num.hit::after {
+      background: radial-gradient(circle at 35% 30%, #ff6b5b, #b8251a 75%);
+      border: 2px dashed #ffe5d9;
+    }
+    body.marker-croce .num.hit::after {
+      content: "✕"; display: grid; place-items: center; color: var(--accent);
+      font-size: 20px; font-weight: 900; box-shadow: none; background: none;
+    }
+    .board .cell.drawn {
+      background: radial-gradient(circle at 35% 30%, #ffe699, #e5b24c);
+      color: #3d140c; border: 1px solid #9c6b19;
+    }
+
     .hidden { display: none !important; }
   </style>
 </head>
@@ -169,11 +225,12 @@
           <section class="card-box row" style="justify-content:space-between">
             <div>
               <div style="font-size:13px;opacity:.8">Ultimo estratto</div>
-              <div id="lastNum" class="big-num">--</div>
+              <div class="panier-wrap"><div id="panierEl" class="panier" title="Paniere della tombola"></div><div id="lastNum" class="wood-ball">--</div></div>
               <div id="smorfiaText" class="smorfia">In attesa dell'estrazione...</div>
               <div id="remainingInfo" style="opacity:.75;font-size:13px;margin-top:4px">Estratti: 0/90 · Rimasti: 90</div>
             </div>
             <div class="row">
+              <select id="markerStyle" title="Segnalino sulle cartelle"><option value="fagiolo">🫘 Fagioli</option><option value="tappo">🔴 Tappi</option><option value="croce">✕ Croce</option></select>
               <button id="drawBtn" disabled type="button">Estrai numero (Banco)</button>
               <button id="resetBtn" class="secondary" disabled type="button">Nuova manche</button>
               <button id="leaveBtn" class="secondary" type="button">Esci dalla stanza</button>
@@ -291,6 +348,18 @@
     let inRoom = false;
     let toastTimer = null;
     const seenGlobalIds = new Set();
+
+
+    const markerSelect = document.getElementById("markerStyle");
+    const savedMarker = localStorage.getItem("tombola_marker") || "fagiolo";
+    function applyMarkerStyle(style) {
+      document.body.classList.remove("marker-fagiolo", "marker-tappo", "marker-croce");
+      document.body.classList.add("marker-" + style);
+      if (markerSelect) markerSelect.value = style;
+      localStorage.setItem("tombola_marker", style);
+    }
+    applyMarkerStyle(savedMarker);
+    markerSelect?.addEventListener("change", () => applyMarkerStyle(markerSelect.value));
 
     const boardEl = document.getElementById("board");
     for (let i = 1; i <= 90; i++) {
@@ -650,7 +719,11 @@
     });
 
     socket.on("cards_updated", (cards) => { myCards = cards; markedSet.clear(); renderCards(); });
-    socket.on("number_drawn", ({ room }) => applyRoomState(room));
+    socket.on("number_drawn", ({ room }) => {
+      const panier = document.getElementById("panierEl");
+      if (panier) { panier.classList.remove("shake"); void panier.offsetWidth; panier.classList.add("shake"); }
+      applyRoomState(room);
+    });
     socket.on("room_state", (room) => applyRoomState(room));
     socket.on("prize_won", ({ prizeType, winner, room }) => {
       applyRoomState(room);

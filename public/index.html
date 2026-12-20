@@ -289,6 +289,11 @@
               <input id="liveUsernameInput" placeholder="Username creator (es. nomeutente)" style="flex:1;min-width:180px" />
               <button id="saveLiveUserBtn" class="secondary" type="button">Imposta LIVE</button>
             </div>
+            <div class="row" style="margin-top:8px">
+              <button id="playTtLiveBtn" class="secondary" type="button">▶ Avvia player LIVE</button>
+              <button id="stopTtLiveBtn" class="secondary" type="button">⏹ Stop</button>
+            </div>
+            <video id="ttLiveVideo" controls playsinline muted style="width:100%;max-height:220px;background:#000;border-radius:10px;margin-top:8px;display:none"></video>
             <div id="liveStatusNote" style="font-size:12px;opacity:.8;margin-top:6px">
               Nessun username impostato. Nota: TikTok blocca l'incorporamento diretto in iframe nella maggior parte dei browser/server.
             </div>
@@ -362,6 +367,7 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const SMORFIA = {
@@ -688,6 +694,43 @@
     document.getElementById("saveLiveUserBtn")?.addEventListener("click", () => {
       const val = (document.getElementById("liveUsernameInput")?.value || "").trim().replace(/^@+/, "");
       socket.emit("set_room_live_user", { username: val });
+    });
+  
+
+    let ttPlayer = null;
+    function stopTtPlayer() {
+      if (ttPlayer) { try { ttPlayer.destroy(); } catch {} ttPlayer = null; }
+      const v = document.getElementById("ttLiveVideo");
+      if (v) { v.pause(); v.removeAttribute("src"); v.style.display = "none"; }
+    }
+    document.getElementById("stopTtLiveBtn")?.addEventListener("click", stopTtPlayer);
+    document.getElementById("playTtLiveBtn")?.addEventListener("click", async () => {
+      const user = (document.getElementById("liveUsernameInput")?.value || "").trim().replace(/^@+/, "");
+      const note = document.getElementById("liveStatusNote");
+      const video = document.getElementById("ttLiveVideo");
+      if (!user) return showJoinNotification("Inserisci prima l'username del creator");
+      if (note) note.textContent = "Connessione a @" + user + "...";
+      try {
+        const r = await fetch("/api/tiktok/stream/" + encodeURIComponent(user));
+        const d = await r.json();
+        if (!d.stream_url) {
+          if (note) note.textContent = "Stream non disponibile da Render (offline o bloccato). Usa il link Apri su TikTok.";
+          return;
+        }
+        stopTtPlayer();
+        if (window.mpegts && mpegts.getFeatureList().mseLivePlayback && video) {
+          video.style.display = "block";
+          ttPlayer = mpegts.createPlayer({ type: "flv", isLive: true, url: d.stream_url }, { enableWorker: false });
+          ttPlayer.attachMediaElement(video);
+          ttPlayer.load();
+          ttPlayer.play().catch(() => {});
+          if (note) note.textContent = "LIVE attiva per @" + user + " (tocca il video per audio).";
+        } else if (note) {
+          note.textContent = "Browser senza supporto MSE/FLV. Usa il link Apri su TikTok.";
+        }
+      } catch {
+        if (note) note.textContent = "Errore di rete nel recupero stream.";
+      }
     });
   
     function applyRoomState(room) {

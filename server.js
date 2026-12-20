@@ -12,6 +12,68 @@ app.use(express.static(path.join(__dirname, "public")));
 app.get("/health", (_, res) => res.status(200).send("OK"));
 app.get("/status", (_, res) => res.status(200).send("Tombola server attivo. Usa /health per il controllo."));
 
+const ttHeaders = {
+  "Content-Type": "application/json",
+  "Origin": "https://tiktokstalker.com",
+  "Referer": "https://tiktokstalker.com/",
+  "User-Agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+  "Accept": "application/json, text/plain, */*",
+  "Accept-Language": "it-IT,it;q=0.9,en-US;q=0.8,en;q=0.7"
+};
+
+app.get("/api/tiktok/stream/:username", async (req, res) => {
+  const clean = String(req.params.username || "").trim().replace(/^@+/, "");
+  if (!clean) return res.json({ stream_url: "", room_id: "" });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch("https://tiktokstalker.com/api/tiktok/get-live", {
+      method: "POST",
+      headers: ttHeaders,
+      body: JSON.stringify({ username: clean }),
+      signal: ctrl.signal
+    });
+    if (!r.ok) return res.json({ stream_url: "", room_id: "" });
+    const json = await r.json();
+    const data = json?.data || {};
+    if (!data.roomId) return res.json({ stream_url: "", room_id: "" });
+    const streams = Array.isArray(data.streams) ? data.streams : [];
+    const h264 = streams.find(s => s && s.codec === "h264" && s.flv);
+    const anyFlv = streams.find(s => s && s.flv);
+    const stream_url = (h264 || anyFlv)?.flv || "";
+    return res.json({ stream_url, room_id: String(data.roomId) });
+  } catch {
+    return res.json({ stream_url: "", room_id: "" });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+app.get("/api/tiktok/feed", async (req, res) => {
+  const room_id = String(req.query.room_id || "");
+  const cursor = String(req.query.cursor || "0");
+  const gift_cursor = String(req.query.gift_cursor || "0");
+  if (!room_id) return res.json({ messages: [], gifts: [], likes: [], stats: {}, cursor, giftCursor: gift_cursor });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch("https://tiktokstalker.com/api/tiktok/get-live-chat", {
+      method: "POST",
+      headers: ttHeaders,
+      body: JSON.stringify({ room_id, cursor, gift_cursor }),
+      signal: ctrl.signal
+    });
+    if (!r.ok) return res.json({ messages: [], gifts: [], likes: [], stats: {}, cursor, giftCursor: gift_cursor });
+    const json = await r.json();
+    return res.json(json?.data || { messages: [], gifts: [], likes: [], stats: {}, cursor, giftCursor: gift_cursor });
+  } catch {
+    return res.json({ messages: [], gifts: [], likes: [], stats: {}, cursor, giftCursor: gift_cursor });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: "*", methods: ["GET", "POST"] }

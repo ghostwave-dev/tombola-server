@@ -101,6 +101,7 @@ function getOrCreateRoom(code, creatorId = null, creatorName = null) {
       drawn: [],
       players: new Map(),
       prizes: { ambo: null, terno: null, quaterna: null, cinquina: null, tombola: null },
+      liveUsername: "",
       chat: []
     });
   }
@@ -187,6 +188,17 @@ io.on("connection", (socket) => {
     if (globalChat.length > 80) globalChat.shift();
     saveGlobalChat(globalChat);
     io.emit("global_chat_message", msg);
+  });
+
+  socket.on("set_room_live_user", ({ username }) => {
+    const { code, playerId } = socket.data || {};
+    const room = rooms.get(code);
+    if (!room) return;
+    const isCreator = room.creatorId ? room.creatorId === playerId : room.hostId === playerId;
+    if (!isCreator) return;
+    const clean = String(username || "").trim().replace(/^@+/, "").slice(0, 32);
+    room.liveUsername = clean;
+    io.to(room.code).emit("room_state", serializeRoom(room));
   });
 
   socket.on("room_chat_send", ({ text }) => {

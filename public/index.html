@@ -279,6 +279,21 @@
             <div id="winnersList" style="margin-top:10px;font-size:14px"></div>
           </section>
 
+
+          <section id="liveCreatorBox" class="card-box">
+            <div class="row" style="justify-content:space-between">
+              <strong>📺 LIVE Creator della stanza</strong>
+              <a id="openTiktokLiveLink" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--gold);font-size:13px;font-weight:700;text-decoration:none">Apri su TikTok ↗</a>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <input id="liveUsernameInput" placeholder="Username creator (es. nomeutente)" style="flex:1;min-width:180px" />
+              <button id="saveLiveUserBtn" class="secondary" type="button">Imposta LIVE</button>
+            </div>
+            <div id="liveStatusNote" style="font-size:12px;opacity:.8;margin-top:6px">
+              Nessun username impostato. Nota: TikTok blocca l'incorporamento diretto in iframe nella maggior parte dei browser/server.
+            </div>
+          </section>
+  
           <section class="card-box">
             <strong>Tabellone (1–90)</strong>
             <div id="board" class="board"></div>
@@ -668,6 +683,13 @@
       window.speechSynthesis.speak(u);
     }
   
+
+    let currentCreatorIdForLive = null;
+    document.getElementById("saveLiveUserBtn")?.addEventListener("click", () => {
+      const val = (document.getElementById("liveUsernameInput")?.value || "").trim().replace(/^@+/, "");
+      socket.emit("set_room_live_user", { username: val });
+    });
+  
     function applyRoomState(room) {
       currentHostId = room.hostId || null;
       currentCreatorId = room.creatorId || null;
@@ -687,6 +709,25 @@
         ? "✨ Tu hai creato la stanza"
         : `✨ ${currentCreatorName} ha creato la stanza`;
       document.getElementById("roomChatCode").textContent = room.code;
+      currentCreatorIdForLive = room.creatorId || null;
+      const liveUser = (room.liveUsername || "").trim();
+      const liveInput = document.getElementById("liveUsernameInput");
+      const liveLink = document.getElementById("openTiktokLiveLink");
+      const liveNote = document.getElementById("liveStatusNote");
+      const saveBtn = document.getElementById("saveLiveUserBtn");
+      const canEditLive = room.creatorId ? room.creatorId === playerId : room.hostId === playerId;
+      if (liveInput && document.activeElement !== liveInput) liveInput.value = liveUser;
+      if (liveInput) liveInput.disabled = !canEditLive;
+      if (saveBtn) saveBtn.disabled = !canEditLive;
+      if (liveLink) {
+        liveLink.href = liveUser ? `https://www.tiktok.com/@${encodeURIComponent(liveUser)}/live` : "#";
+        liveLink.style.opacity = liveUser ? "1" : "0.5";
+      }
+      if (liveNote) {
+        liveNote.textContent = liveUser
+          ? `LIVE collegata a @${liveUser} (apertura esterna su TikTok per evitare blocchi iframe/CORS).`
+          : "Inserisci l'username del creator per condividere il link della LIVE con il tavolo.";
+      }
       speakDrawn(room);
 
       latestPlayers = room.players || [];
